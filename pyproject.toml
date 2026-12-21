@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kube-triage-mcp"
+version = "0.1.0"
+description = "Read-only SRE incident triage MCP server for Kubernetes and Prometheus with policy-enforced tool boundaries"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Dipo Oginni" }]
+requires-python = ">=3.11"
+keywords = ["mcp", "kubernetes", "prometheus", "sre", "incident-response"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: System Administrators",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: System :: Systems Administration",
+]
+dependencies = [
+  "mcp>=2.0,<3",
+  "pydantic>=2.7",
+  "pyyaml>=6.0",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "pytest-asyncio>=0.23",
+  "ruff>=0.6",
+]
+
+[project.scripts]
+kube-triage-mcp = "kube_triage_mcp.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/oginnidipo/kube-triage-mcp"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kube_triage_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

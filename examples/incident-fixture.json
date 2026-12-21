@@ -1,0 +1,647 @@
+{
+  "scenario": "checkout-api CrashLoopBackOff after a memory limit regression",
+  "description": "payments/checkout-api revision 43 lowered the memory limit from 512Mi to 128Mi. New pods are OOMKilled and restart; revision 42 is scaled down. payments/payments-worker is stuck pulling a mistyped image tag. kube-system holds a pod that the default policy hides.",
+  "pods": [
+    {
+      "metadata": {
+        "name": "checkout-api-7c9f5d8b6-q4x2m",
+        "namespace": "payments",
+        "creationTimestamp": "2026-12-18T14:02:11Z",
+        "labels": {
+          "app": "checkout-api",
+          "pod-template-hash": "7c9f5d8b6"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "checkout-api-7c9f5d8b6",
+            "uid": "rs-checkout-43"
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "ip-10-0-12-34.ec2.internal",
+        "containers": [
+          {
+            "name": "api",
+            "image": "registry.example.com/checkout-api:1.43.0",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              },
+              "limits": {
+                "cpu": "500m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "api",
+            "ready": false,
+            "restartCount": 9,
+            "state": {
+              "waiting": {
+                "reason": "CrashLoopBackOff",
+                "message": "back-off 5m0s restarting failed container=api"
+              }
+            },
+            "lastState": {
+              "terminated": {
+                "reason": "OOMKilled",
+                "exitCode": 137,
+                "startedAt": "2026-12-18T14:31:02Z",
+                "finishedAt": "2026-12-18T14:33:47Z"
+              }
+            }
+          }
+        ],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "False",
+            "reason": "ContainersNotReady"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "False",
+            "reason": "ContainersNotReady"
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "checkout-api-7c9f5d8b6-v8tkr",
+        "namespace": "payments",
+        "creationTimestamp": "2026-12-18T14:02:11Z",
+        "labels": {
+          "app": "checkout-api",
+          "pod-template-hash": "7c9f5d8b6"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "checkout-api-7c9f5d8b6",
+            "uid": "rs-checkout-43"
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "ip-10-0-13-57.ec2.internal",
+        "containers": [
+          {
+            "name": "api",
+            "image": "registry.example.com/checkout-api:1.43.0",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              },
+              "limits": {
+                "cpu": "500m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "api",
+            "ready": false,
+            "restartCount": 8,
+            "state": {
+              "waiting": {
+                "reason": "CrashLoopBackOff"
+              }
+            },
+            "lastState": {
+              "terminated": {
+                "reason": "OOMKilled",
+                "exitCode": 137,
+                "startedAt": "2026-12-18T14:29:40Z",
+                "finishedAt": "2026-12-18T14:32:15Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "payments-worker-5d6b8c9f4-hn7wz",
+        "namespace": "payments",
+        "creationTimestamp": "2026-12-18T13:40:00Z",
+        "labels": {
+          "app": "payments-worker"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "payments-worker-5d6b8c9f4",
+            "uid": "rs-worker-12"
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "ip-10-0-12-34.ec2.internal",
+        "containers": [
+          {
+            "name": "worker",
+            "image": "registry.example.com/payments-worker:2.1.O"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Pending",
+        "containerStatuses": [
+          {
+            "name": "worker",
+            "ready": false,
+            "restartCount": 0,
+            "state": {
+              "waiting": {
+                "reason": "ImagePullBackOff",
+                "message": "Back-off pulling image \"registry.example.com/payments-worker:2.1.O\""
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "ledger-5f7d9c8b4-2mnlp",
+        "namespace": "payments",
+        "creationTimestamp": "2026-12-15T09:00:00Z",
+        "labels": {
+          "app": "ledger"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "ledger-5f7d9c8b4",
+            "uid": "rs-ledger-7"
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "ip-10-0-13-57.ec2.internal",
+        "containers": [
+          {
+            "name": "ledger",
+            "image": "registry.example.com/ledger:3.4.1"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "ledger",
+            "ready": true,
+            "restartCount": 0,
+            "state": {
+              "running": {
+                "startedAt": "2026-12-15T09:00:12Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "coredns-5d78c9869d-abcde",
+        "namespace": "kube-system",
+        "labels": {
+          "k8s-app": "kube-dns"
+        }
+      },
+      "spec": {
+        "nodeName": "ip-10-0-12-34.ec2.internal",
+        "containers": [
+          {
+            "name": "coredns",
+            "image": "registry.k8s.io/coredns:v1.11.3"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "coredns",
+            "ready": true,
+            "restartCount": 0,
+            "state": {
+              "running": {}
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "events": [
+    {
+      "metadata": {
+        "name": "checkout-api-7c9f5d8b6-q4x2m.1",
+        "namespace": "payments"
+      },
+      "involvedObject": {
+        "kind": "Pod",
+        "name": "checkout-api-7c9f5d8b6-q4x2m",
+        "namespace": "payments"
+      },
+      "type": "Normal",
+      "reason": "Pulled",
+      "message": "Container image \"registry.example.com/checkout-api:1.43.0\" already present on machine",
+      "count": 10,
+      "firstTimestamp": "2026-12-18T14:02:14Z",
+      "lastTimestamp": "2026-12-18T14:33:50Z",
+      "source": {
+        "component": "kubelet"
+      }
+    },
+    {
+      "metadata": {
+        "name": "checkout-api-7c9f5d8b6-q4x2m.2",
+        "namespace": "payments"
+      },
+      "involvedObject": {
+        "kind": "Pod",
+        "name": "checkout-api-7c9f5d8b6-q4x2m",
+        "namespace": "payments"
+      },
+      "type": "Normal",
+      "reason": "Started",
+      "message": "Started container api",
+      "count": 10,
+      "firstTimestamp": "2026-12-18T14:02:15Z",
+      "lastTimestamp": "2026-12-18T14:33:51Z",
+      "source": {
+        "component": "kubelet"
+      }
+    },
+    {
+      "metadata": {
+        "name": "checkout-api-7c9f5d8b6-q4x2m.3",
+        "namespace": "payments"
+      },
+      "involvedObject": {
+        "kind": "Pod",
+        "name": "checkout-api-7c9f5d8b6-q4x2m",
+        "namespace": "payments"
+      },
+      "type": "Warning",
+      "reason": "BackOff",
+      "message": "Back-off restarting failed container api in pod checkout-api-7c9f5d8b6-q4x2m_payments",
+      "count": 87,
+      "firstTimestamp": "2026-12-18T14:05:02Z",
+      "lastTimestamp": "2026-12-18T14:38:10Z",
+      "source": {
+        "component": "kubelet"
+      }
+    },
+    {
+      "metadata": {
+        "name": "checkout-api-7c9f5d8b6-v8tkr.1",
+        "namespace": "payments"
+      },
+      "involvedObject": {
+        "kind": "Pod",
+        "name": "checkout-api-7c9f5d8b6-v8tkr",
+        "namespace": "payments"
+      },
+      "type": "Warning",
+      "reason": "BackOff",
+      "message": "Back-off restarting failed container api in pod checkout-api-7c9f5d8b6-v8tkr_payments",
+      "count": 74,
+      "firstTimestamp": "2026-12-18T14:05:40Z",
+      "lastTimestamp": "2026-12-18T14:37:55Z",
+      "source": {
+        "component": "kubelet"
+      }
+    },
+    {
+      "metadata": {
+        "name": "payments-worker-5d6b8c9f4-hn7wz.1",
+        "namespace": "payments"
+      },
+      "involvedObject": {
+        "kind": "Pod",
+        "name": "payments-worker-5d6b8c9f4-hn7wz",
+        "namespace": "payments"
+      },
+      "type": "Warning",
+      "reason": "Failed",
+      "message": "Failed to pull image \"registry.example.com/payments-worker:2.1.O\": not found",
+      "count": 22,
+      "firstTimestamp": "2026-12-18T13:40:05Z",
+      "lastTimestamp": "2026-12-18T14:36:00Z",
+      "source": {
+        "component": "kubelet"
+      }
+    }
+  ],
+  "deployments": [
+    {
+      "metadata": {
+        "name": "checkout-api",
+        "namespace": "payments",
+        "uid": "deploy-checkout",
+        "generation": 43
+      },
+      "spec": {
+        "replicas": 2,
+        "strategy": {
+          "type": "RollingUpdate"
+        },
+        "selector": {
+          "matchLabels": {
+            "app": "checkout-api"
+          }
+        },
+        "template": {
+          "spec": {
+            "containers": [
+              {
+                "name": "api",
+                "image": "registry.example.com/checkout-api:1.43.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  },
+                  "limits": {
+                    "cpu": "500m",
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "observedGeneration": 43,
+        "replicas": 2,
+        "updatedReplicas": 2,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "unavailableReplicas": 2,
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "MinimumReplicasUnavailable",
+            "message": "Deployment does not have minimum availability.",
+            "lastUpdateTime": "2026-12-18T14:04:30Z"
+          },
+          {
+            "type": "Progressing",
+            "status": "True",
+            "reason": "ReplicaSetUpdated",
+            "message": "ReplicaSet \"checkout-api-7c9f5d8b6\" is progressing.",
+            "lastUpdateTime": "2026-12-18T14:02:12Z"
+          }
+        ]
+      }
+    }
+  ],
+  "replicasets": [
+    {
+      "metadata": {
+        "name": "checkout-api-6b8d4f7c9",
+        "namespace": "payments",
+        "creationTimestamp": "2026-12-16T10:00:00Z",
+        "annotations": {
+          "deployment.kubernetes.io/revision": "42"
+        },
+        "ownerReferences": [
+          {
+            "kind": "Deployment",
+            "name": "checkout-api",
+            "uid": "deploy-checkout"
+          }
+        ]
+      },
+      "spec": {
+        "replicas": 0,
+        "template": {
+          "spec": {
+            "containers": [
+              {
+                "name": "api",
+                "image": "registry.example.com/checkout-api:1.42.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "limits": {
+                    "cpu": "500m",
+                    "memory": "512Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 0
+      }
+    },
+    {
+      "metadata": {
+        "name": "checkout-api-7c9f5d8b6",
+        "namespace": "payments",
+        "creationTimestamp": "2026-12-18T14:02:10Z",
+        "annotations": {
+          "deployment.kubernetes.io/revision": "43"
+        },
+        "ownerReferences": [
+          {
+            "kind": "Deployment",
+            "name": "checkout-api",
+            "uid": "deploy-checkout"
+          }
+        ]
+      },
+      "spec": {
+        "replicas": 2,
+        "template": {
+          "spec": {
+            "containers": [
+              {
+                "name": "api",
+                "image": "registry.example.com/checkout-api:1.43.0",
+                "resources": {
+                  "limits": {
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 2
+      }
+    }
+  ],
+  "logs": {
+    "payments/checkout-api-7c9f5d8b6-q4x2m/api/previous": "2026-12-18T14:31:02Z INFO  checkout-api 1.43.0 starting\n2026-12-18T14:31:03Z INFO  loaded config env=prod cache_warmup=true\n2026-12-18T14:31:05Z INFO  warming pricing cache entries=250000\n2026-12-18T14:32:41Z WARN  heap usage 121Mi of 128Mi limit\n2026-12-18T14:33:30Z WARN  heap usage 127Mi of 128Mi limit\n",
+    "payments/checkout-api-7c9f5d8b6-q4x2m/api": "2026-12-18T14:33:52Z INFO  checkout-api 1.43.0 starting\n2026-12-18T14:33:53Z INFO  loaded config env=prod cache_warmup=true\n2026-12-18T14:33:55Z INFO  warming pricing cache entries=250000\n",
+    "payments/checkout-api-7c9f5d8b6-v8tkr/api/previous": "2026-12-18T14:29:40Z INFO  checkout-api 1.43.0 starting\n2026-12-18T14:29:44Z INFO  warming pricing cache entries=250000\n2026-12-18T14:31:58Z WARN  heap usage 126Mi of 128Mi limit\n",
+    "payments/ledger-5f7d9c8b4-2mnlp/ledger": "2026-12-18T14:35:00Z INFO  posted 412 entries\n"
+  },
+  "alerts": [
+    {
+      "labels": {
+        "alertname": "KubePodCrashLooping",
+        "namespace": "payments",
+        "pod": "checkout-api-7c9f5d8b6-q4x2m",
+        "container": "api",
+        "severity": "warning"
+      },
+      "annotations": {
+        "summary": "Pod is crash looping.",
+        "description": "Pod payments/checkout-api-7c9f5d8b6-q4x2m (api) is restarting repeatedly."
+      },
+      "state": "firing",
+      "activeAt": "2026-12-18T14:20:00Z",
+      "value": "1e+00"
+    },
+    {
+      "labels": {
+        "alertname": "KubeDeploymentReplicasMismatch",
+        "namespace": "payments",
+        "deployment": "checkout-api",
+        "severity": "warning"
+      },
+      "annotations": {
+        "summary": "Deployment has not matched the expected number of replicas."
+      },
+      "state": "firing",
+      "activeAt": "2026-12-18T14:25:00Z",
+      "value": "1e+00"
+    },
+    {
+      "labels": {
+        "alertname": "KubePodNotReady",
+        "namespace": "payments",
+        "pod": "payments-worker-5d6b8c9f4-hn7wz",
+        "severity": "warning"
+      },
+      "annotations": {
+        "summary": "Pod has been in a non-ready state for more than 15 minutes."
+      },
+      "state": "pending",
+      "activeAt": "2026-12-18T14:30:00Z",
+      "value": "1e+00"
+    },
+    {
+      "labels": {
+        "alertname": "KubeControllerManagerDown",
+        "namespace": "kube-system",
+        "severity": "critical"
+      },
+      "annotations": {
+        "summary": "KubeControllerManager has disappeared from Prometheus target discovery."
+      },
+      "state": "firing",
+      "activeAt": "2026-12-18T14:10:00Z",
+      "value": "1e+00"
+    }
+  ],
+  "prometheus_queries": {
+    "kube_pod_container_status_last_terminated_reason{namespace=\"payments\", reason=\"OOMKilled\"}": {
+      "resultType": "vector",
+      "result": [
+        {
+          "metric": {
+            "__name__": "kube_pod_container_status_last_terminated_reason",
+            "namespace": "payments",
+            "pod": "checkout-api-7c9f5d8b6-q4x2m",
+            "container": "api",
+            "reason": "OOMKilled"
+          },
+          "value": [
+            1797604800,
+            "1"
+          ]
+        },
+        {
+          "metric": {
+            "__name__": "kube_pod_container_status_last_terminated_reason",
+            "namespace": "payments",
+            "pod": "checkout-api-7c9f5d8b6-v8tkr",
+            "container": "api",
+            "reason": "OOMKilled"
+          },
+          "value": [
+            1797604800,
+            "1"
+          ]
+        }
+      ]
+    },
+    "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"payments\"}[30m]))": {
+      "resultType": "vector",
+      "result": [
+        {
+          "metric": {
+            "pod": "checkout-api-7c9f5d8b6-q4x2m"
+          },
+          "value": [
+            1797604800,
+            "6"
+          ]
+        },
+        {
+          "metric": {
+            "pod": "checkout-api-7c9f5d8b6-v8tkr"
+          },
+          "value": [
+            1797604800,
+            "5"
+          ]
+        }
+      ]
+    },
+    "max by (pod) (container_memory_working_set_bytes{namespace=\"payments\", container=\"api\"})": {
+      "resultType": "vector",
+      "result": [
+        {
+          "metric": {
+            "pod": "checkout-api-7c9f5d8b6-q4x2m"
+          },
+          "value": [
+            1797604800,
+            "133169152"
+          ]
+        },
+        {
+          "metric": {
+            "pod": "checkout-api-7c9f5d8b6-v8tkr"
+          },
+          "value": [
+            1797604800,
+            "132120576"
+          ]
+        }
+      ]
+    }
+  }
+}

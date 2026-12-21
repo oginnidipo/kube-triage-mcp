@@ -1,0 +1,26 @@
+# Read-only triage policy. Enforced by the server before any backend call.
+
+namespaces:
+  # "*" allows every namespace except those denied below.
+  # A namespace listed here explicitly overrides the denylist, e.g. add kube-system
+  # to let the agent inspect control-plane pods.
+  allowed: ["*"]
+  denied: ["kube-system", "kube-public", "secrets"]
+  # Cross-namespace listing (list_pods with no namespace) is off by default.
+  allow_all_namespaces: false
+
+resources:
+  # Secrets can never be added here; the server rejects that configuration.
+  allowed: ["pods", "pods/log", "events", "deployments", "replicasets", "services", "nodes"]
+
+logs:
+  default_lines: 100
+  max_lines: 500
+  max_bytes: 65536
+  # clamp: lower an oversized request to the maximum and say so in the result.
+  # deny:  refuse it with logs.line_limit_exceeded / logs.byte_limit_exceeded.
+  on_exceed: clamp
+
+promql:
+  max_lookback: 6h
+  max_query_length: 1024
