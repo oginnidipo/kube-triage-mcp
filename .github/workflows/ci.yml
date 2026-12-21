@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Ruff
+        run: ruff check .
+      - name: Pytest
+        run: pytest -v
+      - name: Fixture smoke test
+        run: |
+          kube-triage-mcp call --fixture examples/incident-fixture.json --policy examples/policy.yaml \
+            list_pods --args '{"namespace": "payments"}'
+          if kube-triage-mcp call --fixture examples/incident-fixture.json \
+            list_pods --args '{"namespace": "kube-system"}'; then
+            echo "expected kube-system to be denied" >&2
+            exit 1
+          fi

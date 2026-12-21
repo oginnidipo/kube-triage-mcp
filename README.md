@@ -1,0 +1,143 @@
+# kube-triage-mcp
+
+![CI](https://github.com/oginnidipo/kube-triage-mcp/actions/workflows/ci.yml/badge.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+
+A read-only [Model Context Protocol](https://modelcontextprotocol.io) server that gives an AI agent the evidence an on-call engineer needs during a Kubernetes incident: pod status, events, bounded logs, deployment rollout history, PromQL instant queries, and firing alerts. Every tool call is checked against a server-side policy before it reaches the cluster.
+
+**Author:** Dipo Oginni ([https://dipops.com](https://dipops.com))
+
+## Why the boundary, not the prompt
+
+An agent that helps with incident triage should be able to read the cluster and nothing else. The usual way to ask for that is a prompt: "only read, never touch kube-system, never read secrets". That is a request, not a control. A prompt injection in a log line or event message, or a model that simply gets confused, can ignore it.
+
+So this server enforces permissions where the request is handled, in code the model cannot reach:
+
+- The tool surface is read-only. There is no delete, patch, exec, apply, or scale tool, and the policy engine rejects mutating verbs outright.
+- Namespace and resource rules are evaluated in the server process before any backend call. A denied call never reaches Kubernetes or Prometheus.
+- Every denial is structured and names the rule that fired, for example `namespace.denied` or `promql.lookback_exceeded`, so the agent can report the refusal instead of retrying around it.
+- Output size is bounded. Log reads have line and byte caps, and PromQL queries have a lookback cap.
+
+This follows the argument in [AI Platform Engineering: What Teams Need Before They Ship Agents](https://dipops.com/blog/ai-platform-engineering): enforce authorization in the tool or service handling the request, because a sentence in a prompt cannot substitute for that boundary.
+
+## Tools
+
+| Tool | Reads | Policy checks |
+| --- | --- | --- |
+| `list_pods` | Pods in a namespace: phase, waiting reason, restarts, last termination | namespace, resource `pods` |
+| `get_pod_events` | Events for one pod, oldest first | namespace, resource `events` |
+| `get_pod_logs` | Tail of a container log, optionally the previous crashed instance | namespace, resource `pods/log`, line and byte caps |
+| `describe_deployment` | Replica status, conditions, images, resources, ReplicaSet rollout history | namespace, resource `deployments` |
+| `query_prometheus_instant` | PromQL instant query | regex, lookback, admin endpoint, length guards |
+| `list_firing_alerts` | Firing Prometheus alerts | hides alerts from denied namespaces |
+
+## Quickstart (fixture mode)
+
+Fixture mode replays a recorded incident, so the server runs without a cluster.
+
+```bash
+git clone https://github.com/oginnidipo/kube-triage-mcp.git
+cd kube-triage-mcp
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+
+# Call one tool directly
+kube-triage-mcp call --fixture examples/incident-fixture.json --policy examples/policy.yaml \
+  list_pods --args '{"namespace": "payments"}'
+
+# Run the MCP server over stdio
+kube-triage-mcp serve --fixture examples/incident-fixture.json --policy examples/policy.yaml
+```
+
+The fixture is a checkout-api incident in the `payments` namespace. Revision 43 lowered the memory limit from 512Mi to 128Mi, both new pods are in CrashLoopBackOff with OOMKilled as the last termination reason, and `KubePodCrashLooping` and `KubeDeploymentReplicasMismatch` are firing. A `payments-worker` pod is stuck in ImagePullBackOff on a mistyped image tag. A `kube-system` pod and alert are included so the default namespace denial is visible.
+
+MCP client configuration (Claude Desktop, or any stdio client):
+
+```json
+{
+  "mcpServers": {
+    "kube-triage": {
+      "command": "kube-triage-mcp",
+      "args": ["serve", "--fixture", "/path/to/kube-triage-mcp/examples/incident-fixture.json",
+               "--policy", "/path/to/kube-triage-mcp/examples/policy.yaml"]
+    }
+  }
+}
+```
+
+### Example: a refused call
+
+```bash
+$ kube-triage-mcp call --fixture examples/incident-fixture.json list_pods --args '{"namespace": "kube-system"}'
+```
+
+```json
+{
+  "ok": false,
+  "tool": "list_pods",
+  "violation": {
+    "rule": "namespace.denied",
+    "message": "namespace 'kube-system' is on the namespace denylist",
+    "detail": {"namespace": "kube-system", "denied": ["kube-system", "kube-public", "secrets"]}
+  }
+}
+```
+
+## Real clusters
+
+Point a config file at the Kubernetes and Prometheus APIs. Tokens are read from environment variables, never from the config file.
+
+```yaml
+# server.yaml
+kubernetes:
+  url: https://kubernetes.default.svc
+  token_env: KUBE_TRIAGE_K8S_TOKEN
+  ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+prometheus:
+  url: http://prometheus.monitoring.svc:9090
+policy: policy.yaml
+```
+
+```bash
+kube-triage-mcp serve --config server.yaml
+```
+
+The HTTP backends only issue GET requests. Give the server's ServiceAccount a Role limited to `get`/`list` on the allowed resources. The policy engine is a second layer, not a replacement for Kubernetes RBAC.
+
+## Policy
+
+See [examples/policy.yaml](examples/policy.yaml). Defaults:
+
+| Area | Default |
+| --- | --- |
+| Namespaces | All allowed except `kube-system`, `kube-public`, `secrets`. Listing a denied namespace under `allowed` permits it explicitly. Cross-namespace listing is off. |
+| Resources | `pods`, `pods/log`, `events`, `deployments`, `replicasets`, `services`, `nodes`. `secrets` and exec/attach/proxy subresources can never be allowed; a config that tries fails to load. |
+| ConfigMaps | Not allowed. If enabled, readable only by named key, and keys that look like passwords, tokens, or credentials are refused. |
+| Verbs | `get`, `list`, `watch`. Mutating verbs are refused with `verb.mutating_denied`. |
+| Logs | 100 lines by default, at most 500 lines and 64 KiB. Larger requests are clamped, or refused with `on_exceed: deny`. Zero or negative limits are refused as unbounded. |
+| PromQL | Lookback at most 6h, counting range windows, positive `offset`, the `@` modifier, and an evaluation `time` in the past. Regex matchers that match every value (`.*`, `.+`, empty) are refused, as are admin endpoints such as `/-/reload` and `/api/v1/admin`. |
+
+## Design decisions and limits
+
+- **Policy before backend.** Tools validate input with Pydantic, then run the policy, then call the backend. Tests use a spy backend to prove denied calls never reach it.
+- **Fixture first.** The fixture uses native Kubernetes and Prometheus API shapes, so the same summarizers serve fixture and HTTP backends.
+- **Denials are data.** A refused call returns `ok: false` with the rule, not an exception or an empty result that looks like "nothing wrong".
+- **No audit log yet.** Denials are returned to the client but not yet recorded. Audit logging with redaction is next.
+- **PromQL guard is lexical.** It scans matchers, ranges, offsets, and `@` modifiers without a full PromQL parser. It catches the common expensive and unbounded patterns; it is not a proof against every constructed query. Namespace scoping of PromQL results is not enforced yet.
+- **Alerts are filtered by their `namespace` label.** Firing alerts without that label are returned.
+- **stdio only.** No HTTP transport or authentication in this milestone.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+ruff check .
+pytest -v
+```
+
+CI runs both on Python 3.11 and 3.12.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
