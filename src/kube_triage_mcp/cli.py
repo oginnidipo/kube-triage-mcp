@@ -13,6 +13,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from . import __version__
+from .audit import AuditLogger
 from .backends import (
     ClusterBackend,
     FixtureBackend,
@@ -44,6 +45,7 @@ class ServerConfig(BaseModel):
 
     fixture: str | None = None
     policy: str | None = None
+    audit_log: str | None = None
     kubernetes: KubernetesSettings | None = None
     prometheus: PrometheusSettings | None = None
 
@@ -59,7 +61,13 @@ def _resolve(base: Path, value: str | None) -> Path | None:
     return path if path.is_absolute() else base / path
 
 
-def load_runtime(*, fixture: str | None, policy: str | None, config: str | None) -> TriageTools:
+def load_runtime(
+    *,
+    fixture: str | None,
+    policy: str | None,
+    config: str | None,
+    audit_log: str | None = None,
+) -> TriageTools:
     cfg = ServerConfig()
     base = Path.cwd()
     if config:
@@ -73,6 +81,15 @@ def load_runtime(*, fixture: str | None, policy: str | None, config: str | None)
 
     fixture_path = Path(fixture) if fixture else _resolve(base, cfg.fixture)
     policy_path = Path(policy) if policy else _resolve(base, cfg.policy)
+    if audit_log == "-":
+        audit_path = None
+    elif audit_log:
+        audit_path = Path(audit_log)
+    elif cfg.audit_log and cfg.audit_log != "-":
+        audit_path = _resolve(base, cfg.audit_log)
+    else:
+        audit_path = None
+    audit = AuditLogger(path=audit_path) if audit_path is not None else AuditLogger()
 
     try:
         policy_config = PolicyConfig.from_yaml(policy_path) if policy_path else PolicyConfig()
@@ -87,7 +104,7 @@ def load_runtime(*, fixture: str | None, policy: str | None, config: str | None)
             backend = FixtureBackend.from_file(fixture_path)
         except (OSError, ValueError) as exc:
             raise ConfigError(f"invalid fixture {fixture_path}: {exc}") from exc
-        return TriageTools(engine, backend, backend)
+        return TriageTools(engine, backend, backend, audit=audit)
 
     if not cfg.kubernetes or not cfg.prometheus:
         raise ConfigError(
@@ -101,13 +118,17 @@ def load_runtime(*, fixture: str | None, policy: str | None, config: str | None)
     metrics: MetricsBackend = PrometheusHttpBackend(
         cfg.prometheus.url, os.environ.get(cfg.prometheus.token_env)
     )
-    return TriageTools(engine, cluster, metrics)
+    return TriageTools(engine, cluster, metrics, audit=audit)
 
 
 def _add_source_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--fixture", help="incident fixture JSON (offline mode)")
     parser.add_argument("--policy", help="policy YAML (defaults to built-in read-only policy)")
     parser.add_argument("--config", help="server config YAML")
+    parser.add_argument(
+        "--audit-log",
+        help="path for JSON-lines audit log (defaults to stderr; pass '-' for stderr)",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -143,7 +164,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        tools = load_runtime(fixture=args.fixture, policy=args.policy, config=args.config)
+        tools = load_runtime(
+            fixture=args.fixture,
+            policy=args.policy,
+            config=args.config,
+            audit_log=args.audit_log,
+        )
     except ConfigError as exc:
         print(f"kube-triage-mcp: {exc}", file=sys.stderr)
         return 2

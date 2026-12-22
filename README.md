@@ -123,7 +123,7 @@ See [examples/policy.yaml](examples/policy.yaml). Defaults:
 - **Policy before backend.** Tools validate input with Pydantic, then run the policy, then call the backend. Tests use a spy backend to prove denied calls never reach it.
 - **Fixture first.** The fixture uses native Kubernetes and Prometheus API shapes, so the same summarizers serve fixture and HTTP backends.
 - **Denials are data.** A refused call returns `ok: false` with the rule, not an exception or an empty result that looks like "nothing wrong".
-- **No audit log yet.** Denials are returned to the client but not yet recorded. Audit logging with redaction is next.
+- **Structured JSON audit log with redaction.** Every tool call (allowed, denied by policy, invalid, or backend error) writes one JSON line to `stderr` (or `--audit-log <path>`), recording timestamp, tool, normalized redacted arguments, policy decision/rule, latency, and backend status. Tokens, bearer/basic headers, JWTs, API keys, and secret-like env values are redacted across both logged arguments and returned tool outputs.
 - **PromQL guard is lexical.** It scans matchers, ranges, offsets, and `@` modifiers without a full PromQL parser. It catches the common expensive and unbounded patterns; it is not a proof against every constructed query. Namespace scoping of PromQL results is not enforced yet.
 - **Alerts are filtered by their `namespace` label.** Firing alerts without that label are returned.
 - **stdio only.** No HTTP transport or authentication in this milestone.

@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .audit import AuditLogger
 from .backends import (
     BackendError,
     ClusterBackend,
@@ -25,6 +26,7 @@ from .backends import (
     summarize_pod,
 )
 from .policy import PolicyDenied, PolicyEngine, PolicyViolation, Rule
+from .redaction import redact_text, redact_value
 
 
 class _Input(BaseModel):
@@ -146,47 +148,128 @@ class TriageTools:
         metrics: MetricsBackend,
         *,
         clock: Callable[[], float] = time.time,
+        monotonic: Callable[[], float] = time.perf_counter,
+        audit: AuditLogger | None = None,
     ) -> None:
         self.policy = policy
         self.cluster = cluster
         self.metrics = metrics
         self.clock = clock
+        self.monotonic = monotonic
+        self.audit = audit if audit is not None else AuditLogger()
 
     # -- dispatch -------------------------------------------------------------
 
     def call(self, name: str, arguments: dict[str, Any] | None) -> ToolResult:
+        started = self.monotonic()
+        timestamp = self.clock()
+        raw_args = arguments if isinstance(arguments, dict) else {}
+
         spec = TOOLS.get(name)
         if spec is None:
+            message = redact_text(f"unknown tool {name!r}")
+            self.audit.log_call(
+                timestamp=timestamp,
+                tool=name,
+                args=raw_args,
+                policy_decision="deny",
+                policy_rule="input.unknown_tool",
+                latency_ms=(self.monotonic() - started) * 1000.0,
+                backend_status="skipped",
+                error_code="unknown_tool",
+                error_message=message,
+            )
             return ToolResult(
                 ok=False,
                 tool=name,
-                error=ToolError(code="unknown_tool", message=f"unknown tool {name!r}"),
+                error=ToolError(code="unknown_tool", message=message),
             )
+
         model, handler = spec
         try:
             args = model.model_validate(arguments or {})
         except ValidationError as exc:
+            details = redact_value(
+                [
+                    {"loc": ".".join(str(p) for p in e["loc"]), "msg": e["msg"]}
+                    for e in exc.errors()
+                ]
+            )
+            self.audit.log_call(
+                timestamp=timestamp,
+                tool=name,
+                args=raw_args,
+                policy_decision="deny",
+                policy_rule="input.invalid_arguments",
+                latency_ms=(self.monotonic() - started) * 1000.0,
+                backend_status="skipped",
+                error_code="invalid_arguments",
+                error_type="ValidationError",
+                error_message="arguments failed validation",
+            )
             return ToolResult(
                 ok=False,
                 tool=name,
                 error=ToolError(
                     code="invalid_arguments",
                     message="arguments failed validation",
-                    details=[
-                        {"loc": ".".join(str(p) for p in e["loc"]), "msg": e["msg"]}
-                        for e in exc.errors()
-                    ],
+                    details=details,
                 ),
             )
+
+        normalized_args = args.model_dump(mode="json")
         try:
             data = handler(self, args)
         except PolicyDenied as denied:
-            return ToolResult(ok=False, tool=name, violation=denied.violation)
-        except BackendError as exc:
-            return ToolResult(
-                ok=False, tool=name, error=ToolError(code=exc.code, message=exc.message)
+            violation = PolicyViolation(
+                rule=denied.violation.rule,
+                message=redact_text(denied.violation.message),
+                detail=redact_value(denied.violation.detail),
             )
-        return ToolResult(ok=True, tool=name, data=data)
+            self.audit.log_call(
+                timestamp=timestamp,
+                tool=name,
+                args=normalized_args,
+                policy_decision="deny",
+                policy_rule=violation.rule.value,
+                latency_ms=(self.monotonic() - started) * 1000.0,
+                backend_status="skipped",
+            )
+            return ToolResult(ok=False, tool=name, violation=violation)
+        except BackendError as exc:
+            safe_code = redact_text(exc.code)
+            safe_message = redact_text(exc.message)
+            self.audit.log_call(
+                timestamp=timestamp,
+                tool=name,
+                args=normalized_args,
+                policy_decision="allow",
+                policy_rule="policy.allowed",
+                latency_ms=(self.monotonic() - started) * 1000.0,
+                backend_status="error",
+                error_code=safe_code,
+                error_type=type(exc).__name__,
+                error_message=safe_message,
+            )
+            return ToolResult(
+                ok=False, tool=name, error=ToolError(code=safe_code, message=safe_message)
+            )
+
+        redacted_data = redact_value(data)
+        if name == "get_pod_logs" and isinstance(redacted_data.get("log"), str):
+            redacted_data["bytes"] = len(redacted_data["log"].encode("utf-8"))
+            redacted_data["lines"] = len(redacted_data["log"].splitlines())
+
+        self.audit.log_call(
+            timestamp=timestamp,
+            tool=name,
+            args=normalized_args,
+            policy_decision="allow",
+            policy_rule="policy.allowed",
+            latency_ms=(self.monotonic() - started) * 1000.0,
+            backend_status="ok",
+        )
+        return ToolResult(ok=True, tool=name, data=redacted_data)
 
     # -- tools ----------------------------------------------------------------
 
