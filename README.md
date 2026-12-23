@@ -31,6 +31,8 @@ This follows the argument in [AI Platform Engineering: What Teams Need Before Th
 | `describe_deployment` | Replica status, conditions, images, resources, ReplicaSet rollout history | namespace, resource `deployments` |
 | `query_prometheus_instant` | PromQL instant query | regex, lookback, admin endpoint, length guards |
 | `list_firing_alerts` | Firing Prometheus alerts | hides alerts from denied namespaces |
+| `triage_crashloop` | Runbook: pod state, events, logs, rollout | each inner call is checked as above; step and tool-call caps |
+| `triage_oom` | Runbook: pod state, memory usage, events, logs, rollout | each inner call is checked as above; step and tool-call caps |
 
 ## Quickstart (fixture mode)
 
@@ -127,6 +129,25 @@ See [examples/policy.yaml](examples/policy.yaml). Defaults:
 - **PromQL guard is lexical.** It scans matchers, ranges, offsets, and `@` modifiers without a full PromQL parser. It catches the common expensive and unbounded patterns; it is not a proof against every constructed query. Namespace scoping of PromQL results is not enforced yet.
 - **Alerts are filtered by their `namespace` label.** Firing alerts without that label are returned.
 - **stdio only.** No HTTP transport or authentication in this milestone.
+
+## Runbooks
+
+`triage_crashloop` and `triage_oom` run a fixed sequence of the read-only tools for one pod and return one evidence bundle. Each inner read goes through the same policy, redaction and audit path as a direct call.
+
+```bash
+kube-triage-mcp call --fixture examples/incident-fixture.json --policy examples/policy.yaml \
+  triage_oom --args '{"namespace": "payments", "pod": "checkout-api-7c9f5d8b6-q4x2m"}'
+```
+
+| Runbook | Required evidence | Optional evidence |
+|---------|-------------------|-------------------|
+| `triage_crashloop` | pod state, events, logs (crashed instance, else current) | rollout history |
+| `triage_oom` | pod state, memory working set | events, logs, rollout history |
+
+- `max_steps` (up to 5) and `max_tool_calls` (default 6, up to 8) bound each run. A step can use two calls when the log fallback is needed.
+- `status` is `complete` or `escalate`. An escalation names its `reason` (`evidence_missing`, `budget_exhausted`, `condition_not_observed` or `target_unavailable`), the missing evidence with the policy rule or backend error code, what was collected, and next actions.
+- A denied namespace is refused before any step runs.
+- Findings restate the evidence. The runbooks do not guess a root cause.
 
 ## Development
 

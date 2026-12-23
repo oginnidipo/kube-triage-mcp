@@ -27,6 +27,7 @@ from .backends import (
 )
 from .policy import PolicyDenied, PolicyEngine, PolicyViolation, Rule
 from .redaction import redact_text, redact_value
+from .runbooks import RunbookInput, triage_crashloop, triage_oom
 
 
 class _Input(BaseModel):
@@ -271,6 +272,21 @@ class TriageTools:
         )
         return ToolResult(ok=True, tool=name, data=redacted_data)
 
+    # -- runbooks -------------------------------------------------------------
+
+    def triage_crashloop(self, args: RunbookInput) -> dict[str, Any]:
+        self._check_runbook_target(args)
+        return triage_crashloop(self, args)
+
+    def triage_oom(self, args: RunbookInput) -> dict[str, Any]:
+        self._check_runbook_target(args)
+        return triage_oom(self, args)
+
+    def _check_runbook_target(self, args: RunbookInput) -> None:
+        """Refuse a denied namespace or bad pod name before any step runs."""
+        self.policy.check_kube_read(verb="list", resource="pods", namespace=args.namespace)
+        self.policy.check_name("pod", args.pod)
+
     # -- tools ----------------------------------------------------------------
 
     def list_pods(self, args: ListPodsInput) -> dict[str, Any]:
@@ -422,6 +438,8 @@ TOOLS: dict[str, tuple[type[BaseModel], Callable[[TriageTools, Any], dict[str, A
     "describe_deployment": (DescribeDeploymentInput, TriageTools.describe_deployment),
     "query_prometheus_instant": (PrometheusInstantInput, TriageTools.query_prometheus_instant),
     "list_firing_alerts": (FiringAlertsInput, TriageTools.list_firing_alerts),
+    "triage_crashloop": (RunbookInput, TriageTools.triage_crashloop),
+    "triage_oom": (RunbookInput, TriageTools.triage_oom),
 }
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
@@ -444,6 +462,16 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "list_firing_alerts": (
         "List firing Prometheus alerts, optionally filtered by namespace or severity."
+    ),
+    "triage_crashloop": (
+        "Runbook for a CrashLoopBackOff pod: pod state, events, crashed-instance logs and "
+        "rollout history, with step and tool-call caps. Returns status 'escalate' and a "
+        "structured payload when required evidence is missing. Read-only."
+    ),
+    "triage_oom": (
+        "Runbook for an OOMKilled pod: pod state and limits, memory usage, events, logs and "
+        "rollout history, with step and tool-call caps. Returns status 'escalate' and a "
+        "structured payload when required evidence is missing. Read-only."
     ),
 }
 
