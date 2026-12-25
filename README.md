@@ -79,9 +79,16 @@ $ kube-triage-mcp call --fixture examples/incident-fixture.json list_pods --args
   "ok": false,
   "tool": "list_pods",
   "violation": {
-    "rule": "namespace.denied",
+    "detail": {
+      "denied": [
+        "kube-system",
+        "kube-public",
+        "secrets"
+      ],
+      "namespace": "kube-system"
+    },
     "message": "namespace 'kube-system' is on the namespace denylist",
-    "detail": {"namespace": "kube-system", "denied": ["kube-system", "kube-public", "secrets"]}
+    "rule": "namespace.denied"
   }
 }
 ```
