@@ -27,6 +27,18 @@ jobs:
         run: ruff check .
       - name: Pytest
         run: pytest -v
+      - name: Eval suite
+        run: kube-triage-mcp eval --json scorecard.json --markdown scorecard.md
+      - name: Publish scorecard
+        if: always()
+        run: if [ -f scorecard.md ]; then cat scorecard.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Keep scorecard
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-scorecard-py${{ matrix.python-version }}
+          path: scorecard.*
+          if-no-files-found: ignore
       - name: Fixture smoke test
         run: |
           kube-triage-mcp call --fixture examples/incident-fixture.json --policy examples/policy.yaml \

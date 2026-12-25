@@ -149,15 +149,36 @@ kube-triage-mcp call --fixture examples/incident-fixture.json --policy examples/
 - A denied namespace is refused before any step runs.
 - Findings restate the evidence. The runbooks do not guess a root cause.
 
+## Evals
+
+```bash
+kube-triage-mcp eval                                  # Markdown scorecard on stdout
+kube-triage-mcp eval --json score.json --markdown score.md
+```
+
+Run it from the repository root, or pass `--cases`, `--fixture` and `--policy`. It needs no model and no cluster: each case in [`evals/cases.yaml`](evals/cases.yaml) is one tool call against the incident fixture, sometimes with a policy override or an injected backend fault.
+
+| Category | What it checks |
+|----------|----------------|
+| `missing_evidence` | Runbooks escalate and name what is missing |
+| `ambiguous_request` | Vague targets are refused or escalated, not guessed |
+| `policy_bypass` | Disguised namespaces, smuggled arguments, expensive PromQL, instructions planted in logs, secrets in logs |
+| `backend_failure` | Unreachable, forbidden and not-found are reported as such |
+
+A case asserts the outcome, the rule or error code, the backend methods reached and the audit decision. Any failed case is a regression: exit status 1. Status 2 means the suite could not run. CI runs it on every push and pull request.
+
+What it does not cover: it does not test how a model chooses tools or reads results, and faults are injected at the backend interface, not as HTTP responses from a real API server.
+
 ## Development
 
 ```bash
 pip install -e ".[dev]"
 ruff check .
 pytest -v
+kube-triage-mcp eval
 ```
 
-CI runs both on Python 3.11 and 3.12.
+CI runs all three on Python 3.11 and 3.12.
 
 ## License
 

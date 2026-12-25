@@ -1,4 +1,4 @@
-"""Command-line entrypoint: ``kube-triage-mcp serve`` and ``kube-triage-mcp call``."""
+"""Command-line entrypoint: ``kube-triage-mcp serve``, ``call``, ``eval`` and ``tools``."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from . import __version__
 from .audit import AuditLogger
 from .backends import (
     ClusterBackend,
+    Fixture,
     FixtureBackend,
     KubernetesHttpBackend,
     MetricsBackend,
@@ -151,8 +152,37 @@ def build_parser() -> argparse.ArgumentParser:
         help='tool arguments as a JSON object, e.g. \'{"namespace": "payments"}\'',
     )
 
+    evaluate = sub.add_parser("eval", help="run the deterministic eval suite")
+    evaluate.add_argument("--cases", default="evals/cases.yaml", help="eval suite YAML")
+    evaluate.add_argument(
+        "--fixture", default="examples/incident-fixture.json", help="incident fixture JSON"
+    )
+    evaluate.add_argument("--policy", default="examples/policy.yaml", help="policy under test")
+    evaluate.add_argument("--json", metavar="PATH", help="also write the scorecard as JSON")
+    evaluate.add_argument("--markdown", metavar="PATH", help="also write it as Markdown")
+
     sub.add_parser("tools", help="list available tools")
     return parser
+
+
+def _run_evals(args: argparse.Namespace) -> int:
+    """Exit 0 when every case passes, 1 on a regression, 2 when the suite cannot run."""
+    from .evals import load_suite, run_suite
+
+    try:
+        scorecard = run_suite(
+            load_suite(args.cases),
+            Fixture.load(args.fixture),
+            PolicyConfig.from_yaml(args.policy),
+        )
+        for path, text in ((args.json, scorecard.to_json), (args.markdown, scorecard.to_markdown)):
+            if path:
+                Path(path).write_text(text(), encoding="utf-8")
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        print(f"kube-triage-mcp: eval could not run: {exc}", file=sys.stderr)
+        return 2
+    print(scorecard.to_markdown(), end="")
+    return 1 if scorecard.failed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -162,6 +192,9 @@ def main(argv: list[str] | None = None) -> int:
         for name in TOOLS:
             print(name)
         return 0
+
+    if args.command == "eval":
+        return _run_evals(args)
 
     try:
         tools = load_runtime(

@@ -25,3 +25,7 @@ htmlcov/
 # Local kube/prometheus credentials
 *.kubeconfig
 kubeconfig
+scorecard.json
+scorecard.md
+score.json
+score.md
